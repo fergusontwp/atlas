@@ -20,6 +20,7 @@ import { createMosaicWorkspace } from "./mosaicWorkspace.js";
 import { openMosaicPage } from "./mosaicPage.js";
 import { defaultCrop } from "./cropMath.js";
 import { planLinks } from "./planLinks.js";
+import { canLinkInWorkspace } from "./userLogic.js";
 
 // The georeferencing workspace: a docked sheet pane beside the map and the steps in the left panel. Never a modal.
 // It starts from a selected feature of any layer, the subject (searchSubject.js): a parcel, a road, a pipe, a point. The
@@ -50,6 +51,7 @@ const freshState = () => ({
   scale: { perInch: null, unit: "ft", reduction: 100 }, dpi: null, dpiChoice: null, resolutionOk: true, measuring: false,
   raster: null, rasterKey: null,
   fitType: "similarity", model: new PointsModel(GEOREF.UNDO_STEPS), selId: null, analysis: null, confirmClass: null, saved: false, edit: null,
+  openingEdit: false,
   // placement (placeSolve.js): what the solver gave; for a chain, whether the scale follows the pins; the road row on the
   // sheet (page y, null: the crop's middle); the line placement's direction and what the rough placement came from
   solve: null, chainExact: PLANS.CHAIN.FIT_EXACT_DEFAULT, baselineRow: null, seedFlip: false, seedInfo: null,
@@ -64,8 +66,8 @@ const freshState = () => ({
   dirty: false,
 });
 
-// access (userAccess.js, section 69): only administrators link a plan; for anyone else the "Linked to" row is read-only,
-// a new plan is saved unlinked and an edit leaves its links as they are.
+// access (userAccess.js): anyone adding a new plan links it (section 101). On a saved plan only administrators change the
+// links (section 69): for anyone else the "Linked to" row is read-only and an edit leaves its links as they are.
 export function setupWorkspace({ mapEl, parcel, panel, plans, plansBlock, measure, print, links = null, access = null }) {
   const $ = (id) => document.getElementById(id);
   const wsPanel = $("workspace-panel");
@@ -96,7 +98,7 @@ export function setupWorkspace({ mapEl, parcel, panel, plans, plansBlock, measur
     links, // the link sources (planLinkSources.js), or null: no "Linked to" row
     subject: null, // the selected feature the workspace was opened from (searchSubject.js)
     linksOn: () => !!links && !!plans.state.links,
-    canLink: () => !!access?.canLink, // section 69: administrators only
+    canLink: () => canLinkInWorkspace({ admin: access?.canLink, editing: !!S.edit || S.openingEdit }), // sections 69 and 101
     setLinks, linksFromSelection,
     on(what, cb) { (listeners.get(what) ?? listeners.set(what, new Set()).get(what)).add(cb); },
     changed(what) { listeners.get(what)?.forEach((cb) => cb()); listeners.get("*")?.forEach((cb) => cb(what)); },
@@ -515,6 +517,9 @@ export function setupWorkspace({ mapEl, parcel, panel, plans, plansBlock, measur
     const F = PLANS.FIELDS;
     const a = plan.attributes;
     const done = busy("Opening the plan…");
+    const asked = S;
+    S.openingEdit = true;
+    ctx.changed("links");
     try {
       const layer = plans.state.layer;
       const oidField = layer.objectIdField;
@@ -566,6 +571,8 @@ export function setupWorkspace({ mapEl, parcel, panel, plans, plansBlock, measur
       say(`Couldn't open the plan: ${err.message ?? err}`, "bad");
       S.edit = null;
     } finally {
+      asked.openingEdit = false;
+      ctx.changed("links");
       done();
     }
   }
