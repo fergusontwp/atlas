@@ -17,7 +17,12 @@ export function initialsOf(name) {
 // The name to show: the portal full name (one space between names), else the username, else "".
 export const displayName = (fullName, username) => cleanName(fullName) || cleanName(username) || "";
 
-// Who may link and unlink plans to features (section 69): administrators only, the signed-in user's portal role
+// Who may change a saved plan's links to features (section 69): administrators only, the signed-in user's portal role
 // "org_admin" (a custom administrator role reports org_admin too, as the staff list's admin check reads it). Anyone else,
 // or a user not known yet: no. A UI rule: ArcGIS Online can't limit edits per field.
 export const canLink = (user) => String(user?.role ?? "") === "org_admin";
+
+
+// Whether the workspace may set the plan's links (section 101): on a new plan, anyone (saving it needs the right to add
+// to the Plans layer, plansLayer.js); on a saved plan being edited, only with canLink.
+export const canLinkInWorkspace = ({ admin = false, editing = false } = {}) => !editing || !!admin;
